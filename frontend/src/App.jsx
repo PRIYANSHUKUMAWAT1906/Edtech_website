@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowRight,
@@ -8,6 +8,7 @@ import {
   Clock3,
   Code2,
   Compass,
+  CircleUserRound,
   Layers3,
   Menu,
   Search,
@@ -15,8 +16,16 @@ import {
   X,
 } from 'lucide-react';
 import Techbuddy from './components/Techbuddy.jsx';
+import LoginPage from './components/LoginPage.jsx';
+import ProfilePage from './components/ProfilePage.jsx';
 
 const categories = ['All courses', 'AI & data', 'Business', 'Design', 'Development'];
+const planNames = ['Lite', 'Plus', 'Pro'];
+
+function getRequestedPlan() {
+  const requestedPlan = new URLSearchParams(window.location.search).get('plan');
+  return planNames.find((plan) => plan.toLowerCase() === requestedPlan?.toLowerCase()) || null;
+}
 
 const courses = [
   {
@@ -129,6 +138,58 @@ function App() {
   const [searchText, setSearchText] = useState('');
   const [savedCourses, setSavedCourses] = useState([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [currentPath, setCurrentPath] = useState(() => window.location.pathname);
+  const [authToken, setAuthToken] = useState(
+    () => window.sessionStorage.getItem('techmantra_access_token'),
+  );
+  const [planNotice, setPlanNotice] = useState('');
+
+  useEffect(() => {
+    function syncPath() {
+      setCurrentPath(window.location.pathname);
+    }
+
+    window.addEventListener('popstate', syncPath);
+    return () => window.removeEventListener('popstate', syncPath);
+  }, []);
+
+  function navigate(path) {
+    window.history.pushState({}, '', path);
+    setCurrentPath(window.location.pathname);
+
+    if (window.location.hash) {
+      requestAnimationFrame(() => {
+        document.querySelector(window.location.hash)?.scrollIntoView({ behavior: 'smooth' });
+      });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  function selectPlan(planName) {
+    setPlanNotice('');
+    if (!authToken) {
+      navigate(`/login?plan=${encodeURIComponent(planName)}`);
+      return;
+    }
+
+    setPlanNotice(
+      `You’re signed in. ${planName} enrollment and payment are not available yet.`,
+    );
+    navigate('/#plans');
+  }
+
+  function handleAuthentication({ token }) {
+    window.sessionStorage.setItem('techmantra_access_token', token);
+    setAuthToken(token);
+    const plan = getRequestedPlan();
+    setPlanNotice(
+      plan
+        ? `You’re signed in. ${plan} enrollment and payment are not available yet.`
+        : 'You’re signed in to TechMantra.',
+    );
+    navigate('/#plans');
+  }
 
   const visibleCourses = useMemo(() => {
     const query = searchText.trim().toLowerCase();
@@ -159,6 +220,43 @@ function App() {
     setMobileMenuOpen(false);
   }
 
+  function signOut(redirectTo = '/') {
+    window.sessionStorage.removeItem('techmantra_access_token');
+    setAuthToken(null);
+    setPlanNotice('');
+    navigate(redirectTo);
+  }
+
+  if (currentPath === '/profile' && authToken) {
+    return (
+      <ProfilePage
+        token={authToken}
+        onHome={() => navigate('/#home')}
+        onSignOut={() => signOut('/')}
+        onSessionExpired={() => signOut('/login')}
+      />
+    );
+  }
+
+  if (currentPath === '/profile') {
+    return (
+      <LoginPage
+        onBack={() => navigate('/#home')}
+        onAuthenticated={handleAuthentication}
+      />
+    );
+  }
+
+  if (currentPath === '/login') {
+    return (
+      <LoginPage
+        initialPlan={getRequestedPlan()}
+        onBack={() => navigate('/#plans')}
+        onAuthenticated={handleAuthentication}
+      />
+    );
+  }
+
   return (
     <>
     <div className="site-shell" id="home">
@@ -181,7 +279,30 @@ function App() {
             <a href="#for-teams" onClick={closeMobileMenu}>For teams</a>
           </nav>
           <div className="header-actions">
-            <a className="login-link" href="#courses">Log in</a>
+            {authToken ? (
+              <a
+                className="profile-nav-link"
+                href="/profile"
+                onClick={(event) => {
+                  event.preventDefault();
+                  navigate('/profile');
+                }}
+              >
+                <CircleUserRound size={19} strokeWidth={1.7} />
+                <span>Profile</span>
+              </a>
+            ) : (
+              <a
+                className="login-link"
+                href="/login"
+                onClick={(event) => {
+                  event.preventDefault();
+                  navigate('/login');
+                }}
+              >
+                Log in
+              </a>
+            )}
             <a className="button button-dark header-cta" href="#courses">
               Find a course <ArrowUpRight size={15} />
             </a>
@@ -399,6 +520,7 @@ function App() {
             Proposed monthly pricing in INR. Plan enrollment and online payments
             are not connected yet.
           </p>
+          {planNotice && <p className="plan-notice" role="status">{planNotice}</p>}
           <div className="plans-grid">
             <article className="plan-card">
               <div className="plan-topline">
@@ -407,9 +529,9 @@ function App() {
               </div>
               <p className="plan-description">Build a steady learning habit, one course at a time.</p>
               <p className="plan-price"><span>₹</span>499 <small>/ month</small></p>
-              <a className="plan-cta" href="#connect">
-                Ask about Lite <ArrowRight size={15} />
-              </a>
+              <button className="plan-cta" type="button" onClick={() => selectPlan('Lite')}>
+                Get Lite <ArrowRight size={15} />
+              </button>
               <div className="plan-divider" />
               <p className="plan-includes">INCLUDES</p>
               <ul>
@@ -425,9 +547,9 @@ function App() {
               </div>
               <p className="plan-description">Keep momentum with a wider library and hands-on work.</p>
               <p className="plan-price"><span>₹</span>999 <small>/ month</small></p>
-              <a className="plan-cta" href="#connect">
-                Ask about Plus <ArrowRight size={15} />
-              </a>
+              <button className="plan-cta" type="button" onClick={() => selectPlan('Plus')}>
+                Get Plus <ArrowRight size={15} />
+              </button>
               <div className="plan-divider" />
               <p className="plan-includes">EVERYTHING IN LITE, PLUS</p>
               <ul>
@@ -443,9 +565,9 @@ function App() {
               </div>
               <p className="plan-description">Add live learning and thoughtful feedback to your practice.</p>
               <p className="plan-price"><span>₹</span>1,999 <small>/ month</small></p>
-              <a className="plan-cta" href="#connect">
-                Ask about Pro <ArrowRight size={15} />
-              </a>
+              <button className="plan-cta" type="button" onClick={() => selectPlan('Pro')}>
+                Get Pro <ArrowRight size={15} />
+              </button>
               <div className="plan-divider" />
               <p className="plan-includes">EVERYTHING IN PLUS, PLUS</p>
               <ul>

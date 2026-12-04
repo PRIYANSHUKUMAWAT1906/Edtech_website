@@ -8,6 +8,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { apiUrl } from '../api.js';
 
 const suggestedQuestions = [
   'Which course is good for a beginner?',
@@ -61,7 +62,7 @@ function Techbuddy() {
     setIsSending(true);
 
     try {
-      const response = await fetch('/api/chat', {
+      const response = await fetch(apiUrl('/api/chat'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: nextConversation }),
